@@ -1,0 +1,45 @@
+{
+  "name": "llm-call-guard",
+  "version": "0.1.0",
+  "description": "Guard every Claude call: typed JSON answers checked against a schema with one retry, cost per call, a monthly budget per tenant, a kill switch that trips on 'no credit', and a trace line per try.",
+  "license": "MIT",
+  "author": "Zdzisław Bela",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "prepare": "npm run build",
+    "demo": "node scripts/demo.ts"
+  },
+  "keywords": [
+    "anthropic",
+    "claude",
+    "llm",
+    "structured-output",
+    "json-schema",
+    "cost",
+    "budget",
+    "kill-switch",
+    "observability"
+  ],
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@types/node": "^24.19.4",
+    "typescript": "5.9"
+  }
+}
