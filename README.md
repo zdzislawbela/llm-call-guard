@@ -213,13 +213,9 @@ Neither the tests nor CI ever call the paid API, and there is no API key anywher
 
 ## How it was built
 
-This is a cut-down copy of the AI call layer in a multi-tenant SaaS product, where each guard was added after
-the problem it stops happened in production. The product keeps its own code; this repository holds no secrets,
-client data or product code.
-
 The code, the tests and this README were written by Claude Code agents, not typed by hand. They ran in
 [Tuned Team](https://github.com/zdzislawbela/tunedteam), a director agent and specialist agents in tmux. The
-owner set the scope and the rules: a copy, English, MIT, no secrets, tests on a fake model only, under 800 lines
+owner set the scope and the rules: English, MIT, no secrets, tests on a fake model only, under 800 lines
 of source. A specialist wrote the code on its own branch and stopped only when the type check, the 23 tests and
 the demo passed. The owner reviews it before it is published, and decides what goes in.
 
