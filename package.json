@@ -25,7 +25,9 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "prepare": "npm run build",
     "demo": "node scripts/demo.ts",
-    "live": "node --env-file-if-exists=.env scripts/live.ts"
+    "live": "node --env-file-if-exists=.env scripts/live.ts",
+    "page": "npm run build && node scripts/page.ts",
+    "page:build": "npm run build && node scripts/page.ts --build"
   },
   "keywords": [
     "anthropic",

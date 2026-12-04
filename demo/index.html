@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM Call Guard</title>
+  <meta name="description" content="Try llm-call-guard in your browser: typed answers, cost per try, a tenant budget, a kill switch and a trace line per call, against a scripted fake model.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <h1>LLM Call Guard</h1>
+      <p class="lead">One guard in front of every Claude call: a typed JSON answer checked against a schema, the cost of every try, a monthly budget per tenant, a kill switch for "no credit", and a trace line per call. The real library runs in your browser here. The model is a scripted fake, so nothing is sent anywhere and nothing costs money.</p>
+    </header>
+
+    <section class="card" aria-label="Ask">
+      <label for="question">A support ticket for tenant <code>acme</code>. The guard asks the model for its category.</label>
+      <textarea id="question" rows="3" spellcheck="false">The app crashes when I upload a photo, urgent please!</textarea>
+
+      <div class="budget">
+        <label for="limit">Monthly budget for <code>acme</code>: <b id="limit-out"></b></label>
+        <input id="limit" type="range" min="0.005" max="0.05" step="0.005" value="0.015">
+        <div class="meter" aria-hidden="true"><span id="meter-fill"></span></div>
+        <p class="hint" id="budget-text"></p>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="ask" data-fault="none">Ask</button>
+      </div>
+      <p class="sub">Or ask and let one thing go wrong:</p>
+      <div class="faults">
+        <button data-fault="bad-json"><b>Bad JSON</b><span>The first reply is prose. The guard asks once more.</span></button>
+        <button data-fault="overloaded"><b>Model overloaded</b><span>Sonnet answers 529. The guard asks Haiku instead.</span></button>
+        <button data-fault="no-credit"><b>No credit</b><span>The account is empty. The kill switch goes off.</span></button>
+      </div>
+      <div class="switch" id="switch" hidden>
+        <p><b>Kill switch is off.</b> Every call now ends at once with <code>ai_off</code>, without asking the model.</p>
+        <button id="probe">Top up and probe</button>
+      </div>
+    </section>
+
+    <section class="card result" id="result" aria-live="polite">
+      <p class="hint">The answer shows up here.</p>
+    </section>
+
+    <section class="card">
+      <div class="trace-head">
+        <h2>Trace</h2>
+        <button class="link" id="clear">Start a new month</button>
+      </div>
+      <p class="hint">One line per model call, also for the tries that failed, written by the guard's trace sink.</p>
+      <ol class="trace" id="trace" aria-live="polite"></ol>
+    </section>
+  </main>
+  <footer>MIT licensed. Source and the same demo as a script: <a href="https://github.com/zdzislawbela/llm-call-guard">github.com/zdzislawbela/llm-call-guard</a>.</footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -127,6 +127,25 @@ budget alerts: small-shop at 85% of 0.012 USD
 kill switch: credit; 8 model requests for 8 tickets
 ```
 
+### In the browser
+
+Live at [llm-call-guard.vercel.app](https://llm-call-guard.vercel.app). The page in `demo/` runs the same library in
+the browser against a scripted fake model, so it needs no key, sends nothing anywhere and costs nothing. Type a
+support ticket, set the tenant's monthly budget, and ask. Three buttons make one thing go wrong on the next call:
+**Bad JSON** (the guard asks once more), **Model overloaded** (a 529, answered by the fallback model) and
+**No credit** (the kill switch goes off, later calls end at once with `ai_off`, and "Top up and probe" brings it
+back). Each answer shows its cost per try, the budget meter shows what is left, and the trace fills one line per
+model call.
+
+![The browser demo after a retry, a fallback, a budget stop and a kill switch round trip](docs/demo.png)
+
+```sh
+npm run page   # builds and serves it on http://localhost:5174
+```
+
+The page is static: `vercel.json` runs `npm run page:build`, which compiles `src/` and copies it next to the page.
+There are no server functions.
+
 To see one real call, with a real request id and cost, use your own key. It asks the cheapest model once and
 costs well under a cent:
 
