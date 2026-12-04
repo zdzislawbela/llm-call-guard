@@ -24,7 +24,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/**/*.test.ts\"",
     "prepare": "npm run build",
-    "demo": "node scripts/demo.ts"
+    "demo": "node scripts/demo.ts",
+    "live": "node --env-file-if-exists=.env scripts/live.ts"
   },
   "keywords": [
     "anthropic",
@@ -41,5 +42,13 @@
     "@anthropic-ai/sdk": "^1.17.0",
     "@types/node": "^24.19.4",
     "typescript": "5.9"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zdzislawbela/llm-call-guard.git"
+  },
+  "homepage": "https://github.com/zdzislawbela/llm-call-guard#readme",
+  "bugs": {
+    "url": "https://github.com/zdzislawbela/llm-call-guard/issues"
   }
 }

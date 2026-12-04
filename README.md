@@ -36,6 +36,30 @@ if (answer.ok) route(answer.value.category); // typed: "billing" | "bug" | "othe
 else showFallback(answer.error); // "ai_off" | "over_budget" | "no_credit" | "refused" | "ai_failed"
 ```
 
+## How one call goes
+
+```mermaid
+flowchart TD
+  ask["guard.ask()"] --> off{"kill switch off<br>for this key?"}
+  off -- yes --> aiOff["ai_off<br>(no call made)"]
+  off -- no --> budget{"tenant's month<br>spent?"}
+  budget -- yes --> over["over_budget<br>(no call made)"]
+  budget -- no --> call["model call<br>(schema sent as output format)"]
+  call -- "503 / 529" --> fallback["once more on<br>fallbackModel"]
+  call -- "no credit" --> noCredit["switch goes off for this key<br>no_credit"]
+  call --> book["price the reply, add it to the<br>tenant's month, write a trace line"]
+  fallback --> book
+  book --> refused{"refusal?"}
+  refused -- yes --> ref["refused<br>(not retried)"]
+  refused -- no --> fits{"JSON that fits<br>the schema?"}
+  fits -- yes --> ok["ok: typed value"]
+  fits -- "no, first try,<br>time left" --> call
+  fits -- "no, again" --> failed["ai_failed"]
+```
+
+Every arrow that ends a call returns an `Answer` with the cost and the number of tries so far. Only API errors
+the guard has no answer for (a 400 from a bad request, a network error) are thrown.
+
 ## Why each guard exists
 
 These come from running AI features in a multi-tenant product where each of these went wrong at least once.
@@ -103,6 +127,14 @@ budget alerts: small-shop at 85% of 0.012 USD
 kill switch: credit; 8 model requests for 8 tickets
 ```
 
+To see one real call, with a real request id and cost, use your own key. It asks the cheapest model once and
+costs well under a cent:
+
+```sh
+cp .env.example .env   # fill in ANTHROPIC_API_KEY; .env is ignored by git
+npm run live -- "The export button does nothing."
+```
+
 ## API
 
 - `createGuard(options)` returns `{ ask, killSwitch, budget }`.
@@ -139,6 +171,38 @@ npm run demo
 ```
 
 Neither the tests nor CI ever call the paid API, and there is no API key anywhere in the repository.
+
+## Design decisions
+
+- **No SDK wrapper, no runtime dependencies.** `ModelClient` describes only the one method the guard calls, so
+  the official client plugs in as it is, a test passes a fake, and the library does not pin an SDK version.
+- **A small schema builder instead of a validation library.** One definition gives three things that must agree:
+  the TypeScript type, the JSON Schema sent as the structured output format, and the check of the reply. Objects
+  are closed and every field is required, because that is the shape structured outputs accept.
+- **Expected failures are values, surprises are exceptions.** `ai_off`, `over_budget`, `no_credit`, `refused`
+  and `ai_failed` all need a planned screen, so they come back in `Answer`, and the type system makes the caller
+  handle them. A bad request is a bug and is thrown.
+- **Bookkeeping fails open.** A store or trace sink that throws is reported, and the call goes on. Losing one
+  trace line is better than an AI feature that stops when the database hiccups.
+- **The budget is a brake, not a meter.** It reads the month's spend before a call and adds the cost after it,
+  with no lock. Calls already in flight can pass the limit by one call each, which keeps the store to two plain
+  operations any database can do.
+- **Prices are data you can replace.** The table carries the date it was checked, and a model missing from it
+  costs `null` (reported), not 0.
+- **TypeScript runs as it is.** Node 22.18 strips types, so tests and the demo run with no build step; `tsc` is
+  only the type check and the npm build.
+
+## How it was built
+
+This is a cut-down copy of the AI call layer in a multi-tenant SaaS product, where each guard was added after
+the problem it stops happened in production. The product keeps its own code; this repository holds no secrets,
+client data or product code.
+
+The code, the tests and this README were written by Claude Code agents, not typed by hand. They ran in
+[Tuned Team](https://github.com/zdzislawbela/tunedteam), a director agent and specialist agents in tmux. The
+owner set the scope and the rules: a copy, English, MIT, no secrets, tests on a fake model only, under 800 lines
+of source. A specialist wrote the code on its own branch and stopped only when the type check, the 23 tests and
+the demo passed. The owner reviews it before it is published, and decides what goes in.
 
 ## License
 
