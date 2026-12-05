@@ -42,3 +42,10 @@ test("refine: a rule JSON Schema can't say", () => {
   assert.equal(Range.check({ from: "3", to: 2 }), "from: expected number", "the shape is checked first");
   assert.equal(s.number().check(Number.NaN), "expected number");
 });
+
+test("refine runs its rule once per check", () => {
+  let runs = 0;
+  const Tags = s.refine(s.array(s.string()), (v) => (runs++, v.length > 2 ? "at most 2 tags" : null));
+  assert.equal(Tags.check(["a", "b", "c"]), "at most 2 tags");
+  assert.equal(runs, 1);
+});

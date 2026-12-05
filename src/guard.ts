@@ -92,15 +92,31 @@ export function createGuard(o: GuardOptions) {
     return scope !== "global" && (await killSwitch.reason("global")) === "manual";
   }
 
-  /** One request; on 503/529 once more on the fallback model. Returns the reply and the model that gave it. */
-  async function send(request: ModelRequest, timeout: number): Promise<{ reply: ModelReply; model: string }> {
+  /** A switch that went off for credit: at most once per `cacheMs` per instance, let the kill switch try its probe
+   * (which itself runs at most once per `probeEveryMs` across instances). True when the scope is back on. */
+  const probeTried = new Map<string, number>();
+  const probeGapMs = o.killSwitch?.cacheMs ?? 30_000;
+  async function probedBack(scope: string, model: string): Promise<boolean> {
+    if ((await killSwitch.reason(scope)) !== "credit") return false;
+    const last = probeTried.get(scope);
+    if (last !== undefined && now() - last < probeGapMs) return false;
+    probeTried.set(scope, now());
+    const probe = async () => o.client.messages.create({ model, max_tokens: 1, messages: [{ role: "user", content: "ping" }] }, { timeout: 10_000 });
+    return (await killSwitch.probeBack(scope, probe)) && !(await isOff(scope));
+  }
+
+  /** One request; on 503/529 once more on the fallback model, within the same deadline. Returns the reply and the
+   * model that gave it. */
+  async function send(request: ModelRequest, deadline: number): Promise<{ reply: ModelReply; model: string }> {
     try {
-      return { reply: (await o.client.messages.create(request, { timeout })) as ModelReply, model: request.model };
+      return { reply: (await o.client.messages.create(request, { timeout: deadline - now() })) as ModelReply, model: request.model };
     } catch (error) {
       const fallback = o.fallbackModel;
       if (!fallback || fallback === request.model || !OVERLOADED.has(statusOf(error) as number)) throw error;
+      const left = deadline - now();
+      if (left < minRetryMs) throw error;
       onError(`${request.model} answered ${String(statusOf(error))}, once more on ${fallback}`, error);
-      return { reply: (await o.client.messages.create({ ...request, model: fallback }, { timeout })) as ModelReply, model: fallback };
+      return { reply: (await o.client.messages.create({ ...request, model: fallback }, { timeout: left })) as ModelReply, model: fallback };
     }
   }
 
@@ -112,7 +128,7 @@ export function createGuard(o: GuardOptions) {
     let attempts = 0;
     const done = (a: { ok: true; value: T } | { ok: false; error: GuardError }): Answer<T> => ({ ...a, costUsd: Math.round(costUsd * 1e6) / 1e6, attempts });
 
-    if (await isOff(scope)) return done({ ok: false, error: "ai_off" });
+    if ((await isOff(scope)) && !(await probedBack(scope, input.request.model))) return done({ ok: false, error: "ai_off" });
     // A store that can't say lets the call through: a hiccup must not stop the AI. Calls already in flight can
     // pass the limit by one call each; the limit is a brake, not an exact meter.
     let allowed = true;
@@ -138,7 +154,7 @@ export function createGuard(o: GuardOptions) {
 
       let sent: { reply: ModelReply; model: string };
       try {
-        sent = await send(request, left);
+        sent = await send(request, now() + left);
       } catch (error) {
         await safely("trace", () => o.trace?.(entry({ outcome: "error", detail: error instanceof Error ? error.message : String(error) })));
         if (!isCreditError(error)) throw error;

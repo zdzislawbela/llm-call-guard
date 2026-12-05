@@ -100,3 +100,41 @@ test("bookkeeping never changes an answer: a failing trace or store is reported,
   assert.equal((await t.ask()).ok, true);
   assert.deepEqual(t.errors, ["budget read", "budget write", "trace"]);
 });
+
+test("after no credit the guard probes its own way back, at most once per 10 min, then answers again", async () => {
+  const t = setup([{ throw: noCredit() }, { throw: noCredit() }, json({ pong: true }), json(GOOD)]);
+  const err = async () => { const a = await t.ask(); return a.ok ? "ok" : a.error; };
+  assert.equal(await err(), "no_credit");
+  assert.equal(await err(), "ai_off");
+  assert.equal(t.model.requests.length, 1, "no call and no probe right after it went off");
+
+  t.time.add(10 * 60_000);
+  assert.equal(await err(), "ai_off", "still broke: the probe got no credit");
+  assert.equal(await err(), "ai_off");
+  assert.equal(t.model.requests.length, 2, "one probe, not one per call");
+  assert.deepEqual([t.model.requests[1].body.max_tokens, t.model.requests[1].body.output_config], [1, undefined]);
+
+  t.time.add(10 * 60_000);
+  const a = await t.ask();
+  assert.deepEqual([a.ok, a.attempts], [true, 1], "topped up: the probe clears the switch and the call goes through");
+  assert.equal(await t.guard.killSwitch.isOff("global"), false);
+});
+
+test("a manual switch is never probed back", async () => {
+  const t = setup([json(GOOD)]);
+  await t.guard.killSwitch.turnOff("global", "manual");
+  t.time.add(60 * 60_000);
+  const a = await t.ask();
+  assert.deepEqual([a.ok, !a.ok && a.error, t.model.requests.length], [false, "ai_off", 0]);
+});
+
+test("the fallback gets only what is left of the timeout, and is skipped when too little is left", async () => {
+  const time = clock();
+  const overloadedAfter = (ms: number) => () => { time.add(ms); throw apiError(529, "overloaded"); };
+  const t = setup([overloadedAfter(20_000), json(GOOD)], { now: time.now, fallbackModel: "claude-haiku-5-5" });
+  assert.equal((await t.ask({ timeoutMs: 30_000 })).ok, true);
+  assert.deepEqual(t.model.requests.map((r) => r.timeout), [30_000, 10_000]);
+  const u = setup([overloadedAfter(26_000), json(GOOD)], { now: time.now, fallbackModel: "claude-haiku-5-5" });
+  await assert.rejects(u.ask({ timeoutMs: 30_000 }), /overloaded/, "under 5 s left: the overload as it was");
+  assert.equal(u.model.left(), 1);
+});

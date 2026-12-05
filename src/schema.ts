@@ -77,6 +77,11 @@ export const s = {
 
   /** A rule the JSON Schema can't say. `rule` returns null when fine, else the reason. */
   refine<T>(inner: Schema<T>, rule: (value: T) => string | null): Schema<T> {
-    return make(inner.json, (v, p = "") => inner.check(v, p) ?? (rule(v as T) === null ? null : `${at(p)}${rule(v as T)}`));
+    return make(inner.json, (v, p = "") => {
+      const inside = inner.check(v, p);
+      if (inside !== null) return inside;
+      const broken = rule(v as T);
+      return broken === null ? null : `${at(p)}${broken}`;
+    });
   },
 };
