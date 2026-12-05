@@ -12,7 +12,7 @@ mkdirSync(lib);
 for (const f of readdirSync(join(root, "dist"))) if (f.endsWith(".js")) cpSync(join(root, "dist", f), join(lib, f));
 if (process.argv.includes("--build")) process.exit(0);
 
-const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
+const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
 const port = Number(process.env.PORT ?? 5174);
 createServer((req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");

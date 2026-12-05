@@ -57,6 +57,12 @@ const client = {
       const pending = line(`asking ${body.model}...`, "pending");
       await sleep(body.model === FALLBACK ? 350 + Math.random() * 250 : 600 + Math.random() * 500);
       pending.remove();
+      if (body.max_tokens === 1) {
+        // The guard's own probe while the kill switch is off for credit: one token, just to hear "pays" or "no money".
+        line(accountEmpty ? "probe: still no credit, the switch stays off" : "probe: the account pays again, kill switch back on", accountEmpty ? "error" : "ok");
+        if (accountEmpty) throw noCredit();
+        return reply(body.model, "pong", question);
+      }
       if (accountEmpty) throw noCredit();
       const fault = script.shift();
       if (fault === "no-credit") {
@@ -86,11 +92,16 @@ const guard = createGuard({
     monthlyUsd: () => Number(els.limit.value),
     onAlert: (a) => void line(`budget alert: ${a.tenant} spent ${usd(a.spentUsd)} of ${usd(a.limitUsd)} (${Math.round((100 * a.spentUsd) / a.limitUsd)}%)`, "alert"),
   },
-  killSwitch: { probeEveryMs: 0 },
+  // Real defaults are a probe at most every 10 min and a 30 s cache; here every ask may probe, so the demo is quick.
+  killSwitch: { probeEveryMs: 0, cacheMs: 0 },
   trace: (e) => {
     entries.push(e);
-    const cost = e.costUsd === null ? "" : usd(e.costUsd, 6);
-    line([time(e.at), e.model, `try ${e.attempt}`, tag(e.outcome), cost, `${e.durationMs} ms`, e.requestId ?? "", e.detail ?? ""].filter(Boolean).join("  "));
+    const cell = (cls, text) => `<span class="${cls}">${esc(text)}</span>`;
+    const rest = [e.requestId, e.detail].filter(Boolean).join("  ");
+    callLine([
+      cell("dim", time(e.at)), cell("model", e.model), cell("dim", `try ${e.attempt}`), tag(e.outcome),
+      cell("num", e.costUsd === null ? "-" : usd(e.costUsd, 6)), cell("num dim", `${e.durationMs} ms`), cell("rest dim", rest),
+    ].join(""));
   },
   onError: (where) => {
     if (/answered 5\d\d/.test(where)) line(where, "error");
@@ -104,10 +115,18 @@ const time = (iso) => new Date(Date.parse(iso) - monthShift * 32 * 24 * 3600 * 1
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const tag = (outcome) => `<b class="${outcome}">${outcome}</b>`;
 
+function callLine(html) {
+  const li = document.createElement("li");
+  li.className = "call";
+  li.innerHTML = html;
+  els.trace.prepend(li);
+  while (els.trace.children.length > 40) els.trace.lastElementChild.remove();
+}
+
 function line(html, cls = "") {
   const li = document.createElement("li");
   li.className = cls;
-  li.innerHTML = cls === "" ? html : esc(html).replace(/^(\S+)/, `<b class="${cls}">$1</b>`);
+  li.innerHTML = cls === "" ? html : esc(html).replace(/^([^:]+:|\S+)/, `<b class="${cls}">$1</b>`);
   els.trace.prepend(li);
   while (els.trace.children.length > 40) els.trace.lastElementChild.remove();
   return li;
@@ -180,13 +199,10 @@ async function ask(fault) {
 
 for (const b of buttons) b.addEventListener("click", () => ask(b.dataset.fault));
 els.limit.addEventListener("input", showBudget);
-els.probe.addEventListener("click", async () => {
-  busy(true);
-  accountEmpty = false; // the owner topped up the account; the probe is what notices
-  const back = await guard.killSwitch.probeBack("global", () => client.messages.create({ model: FALLBACK, max_tokens: 1, messages: [{ role: "user", content: "ping" }] }));
-  line(back ? "probe: the account pays again, kill switch back on" : "probe: still no credit", back ? "ok" : "error");
-  busy(false);
-  await showSwitch();
+els.probe.addEventListener("click", () => {
+  accountEmpty = false; // the owner topped up the account; the guard's own probe on the next ask is what notices
+  line("top up: the account has credit again", "ok");
+  return ask("none");
 });
 els.clear.addEventListener("click", async () => {
   monthShift += 1;
