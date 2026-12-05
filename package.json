@@ -16,9 +16,6 @@
   "files": [
     "dist"
   ],
-  "engines": {
-    "node": ">=22.18"
-  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
